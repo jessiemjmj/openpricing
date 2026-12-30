@@ -1,5 +1,7 @@
 # OpenPricing · 0.1.0
 
+**[Try the live demo →](https://jessiemjmj.github.io/openpricing/)** · No sign-in. Move the AI mix slider to 25% to see when the quote turns unprofitable. Three fictional scenarios run in your browser.
+
 Stress-test a flat price before you sign. [中文指南](README.zh-CN.md)
 
 A synthetic AI workload shifts ten percentage points from a $1 tier to a $10 tier.
