@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>OpenPricing · Studio</title>
+<style>
+*{box-sizing:border-box}body{background:#f2f5f4;color:#153734;font:16px system-ui;margin:4% auto;padding:0 4%;max-width:1120px}
+header,nav,section{display:flex;gap:16px;align-items:center;flex-wrap:wrap}header{justify-content:space-between}
+a,small{color:#287263}h1{font-size:clamp(28px,5vw,48px);letter-spacing:-1px;margin-bottom:0}
+article,main{background:white;padding:22px;border-radius:16px;margin:18px 0;overflow:auto}
+article{flex:1;min-width:160px;background:#133e38;color:#adf2c9;margin:0}strong{display:block;color:white;font-size:32px}
+textarea,button,input,select{padding:11px;border:1px solid #cedcd8;border-radius:8px;background:white;font:inherit;max-width:100%}
+textarea{width:100%;font:15px/1.6 monospace;margin:16px 0;background:#f8faf9}
+button{cursor:pointer;color:#145d50}button:hover,#run{background:#146956;color:white}
+input{width:130px}input[type=file]{width:240px}table{width:100%;white-space:nowrap;text-align:right}td,th{padding:12px;border-bottom:1px solid #eee}td:first-child,th:first-child{text-align:left}output{color:#b23c22}
+</style>
+<header><b>◩ OpenPricing　/　Studio</b><a href="/docs">API ↗</a></header>
+<h1>如果用量变了，利润还剩多少？</h1>
+<p>按基准用量计算单价，再用相同售价测试另一种用量结构。</p>
+<section id="cards"></section>
+<main><nav id="samples"></nav>
+<p><small>每行使用相同币种和计量单位。cost 为单位成本，usage 和 scenario 分别为基准和模拟用量。</small></p>
+<textarea id="data" rows="5" aria-label="CSV"></textarea>
+<nav><select id="mode" aria-label="定价策略"><option value="margin">目标毛利率 %</option><option value="markup">成本加价率 %</option><option value="fixed">固定售价</option></select>
+<input id="value" value="30" aria-label="策略数值">
+<label>分组列 <input id="group" placeholder="留空统一报价"></label>
+<button id="run">计算报价</button><button id="save">导出 Excel</button></nav>
+<output id="error"></output>
+<table><thead><tr><th>分组<th>成本<th>报价<th>毛利率<th>模拟成本<th>模拟毛利率</thead><tbody id="results"></tbody></table></main>
+<script>
+const el=id=>document.getElementById(id)
+let version=0
+function clearQuote(){
+  version++
+  for(const id of ['results','cards','error']) el(id).replaceChildren()
+}
+async function run(exporting=false){
+  clearQuote()
+  const current=version
+  try{
+    const body=Object.fromEntries(['data','mode','value','group'].map(k=>[k,el(k).value]))
+    const response=await fetch('/quote',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+    const rows=await response.json()
+    if(current!==version)return
+    if(!response.ok)throw Error(typeof rows.detail==='string'?rows.detail:'请检查数据长度')
+    for(const row of rows){
+      const tr=el('results').insertRow()
+      Object.values(row).forEach((v,i)=>{
+        const cell=tr.insertCell()
+        cell.textContent=i===2?v.toFixed(2):[3,5].includes(i)?v.toFixed(2)+'%':v
+        if(i===5&&v<row.margin)cell.style.color='#ba4526'
+      })
+    }
+    if(rows.length===1){
+      const r=rows[0]
+      for(const [label,n] of [['单位报价',r.price.toFixed(2)],['基准毛利率',r.margin+'%'],['模拟毛利率',r.scenario_margin+'%']]){
+        const card=document.createElement('article')
+        card.textContent=label
+        card.appendChild(document.createElement('strong')).textContent=n
+        el('cards').append(card)
+      }
+    }
+    if(exporting){
+      const file=await fetch('/export',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+      if(!file.ok)throw Error('导出失败')
+      const a=document.createElement('a')
+      a.href=URL.createObjectURL(await file.blob())
+      a.download='quote.xlsx'
+      a.click()
+      setTimeout(()=>URL.revokeObjectURL(a.href),5000)
+    }
+  }catch(e){if(current===version)el('error').textContent=e.message}
+}
+for(const [name,lines] of Object.entries({
+ 'AI · 每百万 Token':['A,1,600,500','B,3,300,300','C,10,100,200'],
+ '物流 · 每件':['East,5,80,60','West,12,20,40'],
+ '云资源 · 每小时':['Small,0.1,75,40','Large,0.8,25,60']
+})){
+ const btn=document.createElement('button')
+ btn.textContent=name
+ btn.onclick=()=>{
+   el('data').value=['segment,cost,usage,scenario',...lines].join('\n')
+   el('group').value=''
+   el('mode').value='margin'
+   el('value').value='30'
+   run()
+ }
+ el('samples').append(btn)
+}
+const upload=document.createElement('input')
+upload.type='file'
+upload.accept='.csv'
+upload.onchange=async()=>{if(upload.files.length){el('data').value=await upload.files[0].text();run()}}
+el('samples').append(upload)
+document.oninput=clearQuote
+el('run').onclick=()=>run()
+el('save').onclick=()=>run(true)
+el('samples').firstChild.click()
+</script></html>
