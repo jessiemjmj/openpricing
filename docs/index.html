@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenPricing · 报价压力测试</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1000px;padding:28px 5%;background:#f5f5ee;color:#163a36;font:16px/1.6 system-ui}
+header,nav,section,.line{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+a{color:inherit}header b{font-size:22px}h1{font-size:clamp(27px,4vw,46px);margin:32px 0 4px}p{margin:6px 0 22px}
+button,input{font:inherit;cursor:pointer;accent-color:#087760}button{border:1px solid #b9cbc4;background:transparent;border-radius:30px;padding:7px 14px;color:inherit}
+button[aria-pressed=true]{background:#163a36;color:white}nav{justify-content:flex-start}
+section,article{border-radius:20px;padding:clamp(16px,3vw,32px);margin:20px 0;background:white}
+section{background:#103e37;color:#c2e3d8}strong{display:block;font-size:clamp(24px,4vw,44px);color:white}
+input{width:100%;margin:12px 0 24px}output{font-weight:bold;font-size:20px}
+.track{height:16px;overflow:hidden;border-radius:6px;background:#9fcdbf;margin:6px 0 18px}
+.track i{display:block;height:100%;background:#ed935c}small{color:#46645d}#impact{font-weight:bold;margin:18px 0 0}
+</style>
+<header><b>◩ OpenPricing</b><a href="https://github.com/jessiemjmj/openpricing">GitHub ↗</a></header>
+<h1>售价不变，利润能扛住多少变化？</h1>
+<p>拖动高成本档的用量占比，看看同一份合同什么时候会亏损。</p>
+<nav><button>AI 推理</button><button>物流配送</button><button>云算力</button></nav>
+<section aria-live="polite">
+<div>统一售价<strong id="price"></strong></div><div>基准毛利率<strong id="before"></strong></div><div>模拟毛利率<strong id="after"></strong></div>
+</section>
+<article>
+<div class="line"><label for="mix" id="label"></label><output id="share"></output></div>
+<input type="range" id="mix" min="0">
+<div class="line"><label for="target">目标毛利率</label><output id="rate"></output></div>
+<input type="range" id="target" min="0" max="80" value="30">
+<div class="line"><b id="unit"></b><button id="reset">重置示例</button></div>
+<div id="bars"></div><p id="impact"></p><small id="details"></small>
+</article>
+<small>全部为虚构数据，仅在浏览器内计算。售价按基准加权成本 ÷（1 − 目标毛利率）向上取整到美分。橙色表示高成本档的用量占比，其余用量变化由低成本档抵消。</small>
+<script>
+const $=id=>document.getElementById(id)
+const cases=[
+ ['每百万 Token','模型 C',100,300,1000,30,10,20],
+ ['每件','远程配送',500,0,1200,0,20,40],
+ ['每小时','大型实例',10,0,80,0,25,60]]
+let active=0
+function render(){
+ const [unit,name,low,mid,high,fixed,base]=cases[active]
+ const mix=+$('mix').value,target=+$('target').value
+ // Costs in hundredths of a cent, quoted price in whole cents.
+ const cost=x=>low*(100-fixed-x)+mid*fixed+high*x
+ const price=Math.ceil(cost(base)/(100-target))
+ const margin=x=>((price*100-cost(x))/price).toFixed(2)+'%'
+ $('price').textContent='$'+(price/100).toFixed(2)
+ $('before').textContent=margin(base)
+ $('after').textContent=margin(mix)
+ $('label').textContent=name+' · 模拟用量占比'
+ $('rate').textContent=target+'%'
+ $('share').textContent=mix+'%'
+ $('unit').textContent=unit+' · 用量结构'
+ $('details').textContent='低档 $'+low/100+(fixed?' · 中档 $'+mid/100+'（固定占 30%）':'')+' · 高档 $'+high/100
+ $('bars').replaceChildren()
+ for(const [title,x] of [['基准',base],['模拟',mix]]){
+   const line=document.createElement('div')
+   line.textContent=title+'成本 $'+cost(x)/10000+' · 高成本档 '+x+'%'
+   const track=document.createElement('div')
+   track.className='track'
+   track.appendChild(document.createElement('i')).style.width=x+'%'
+   $('bars').append(line,track)
+ }
+ const profit=price*100-cost(mix)
+ $('impact').textContent='模拟结果 · '+unit+(profit<0?'亏损 ':profit>0?'毛利 ':'盈亏平衡 ' )+'$'+Math.abs(profit)/10000
+ $('after').style.color=profit<0?'#ffad87':'#e9ff87'
+}
+const tabs=document.querySelectorAll('nav button')
+function select(i){
+ active=i
+ tabs.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+ $('target').value=30
+ $('mix').max=100-cases[i][5]
+ $('mix').value=cases[i][7]
+ render()
+}
+tabs.forEach((b,i)=>b.onclick=()=>select(i))
+$('reset').onclick=()=>select(active)
+$('mix').oninput=$('target').oninput=render
+select(0)
+</script></html>
